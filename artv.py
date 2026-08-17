@@ -6,7 +6,7 @@ import argparse
 from io import TextIOWrapper
 from typing import Any, Optional, TypedDict, NotRequired
 import json
-from csv import DictWriter
+from csv import DictReader, DictWriter
 
 #
 # Mitre ATT&CK Navigator types
@@ -60,10 +60,10 @@ class Layer(TypedDict):
 
 # Used to represent an Invoke-AtomicRunner CSV row
 class AtomicTestPlaybookCSVRow(TypedDict):
-    TestName: str
-    Technique: str
-    InputArgs: str
     order: int
+    Technique: str
+    TestName: str
+    InputArgs: str
     TimeoutSeconds: NotRequired[str]
 
 
@@ -83,6 +83,7 @@ class MitreMappings(TypedDict):
     tactics: dict[str, MitreMappingTactic]
     techniques: dict[str, MitreMappingTechnique]
     tactics_order: list[str]
+    art_techniques: list[str]
 
 
 class MitreMappingTechnique(TypedDict):
@@ -112,12 +113,15 @@ def find_mitre_attack_reference(obj: dict) -> Optional[dict]:
     return None
 
 
-def create_mitre_mappings(file: TextIOWrapper) -> MitreMappings:
+def create_mitre_mappings(
+    file: TextIOWrapper, art_index_file: TextIOWrapper
+) -> MitreMappings:
     data = json.load(file)["objects"]
 
     tactics = {}
     techniques = {}
     tactics_order = []
+    art_techniques = []
     stix_id_to_mitre_id = {}
 
     # id -> attack_id, so subtechniques can resolve their parent's ATT&CK id and tactics can resolve order
@@ -189,10 +193,17 @@ def create_mitre_mappings(file: TextIOWrapper) -> MitreMappings:
                 "revoked": bool(obj.get("revoked", False)),
             }
 
+        art_index = DictReader(
+            art_index_file.readlines(),
+        )
+        for index in art_index:
+            art_techniques.append(index["Technique #"])
+
     return {
         "tactics": tactics,
         "techniques": techniques,
         "tactics_order": tactics_order,
+        "art_techniques": art_techniques,
     }
 
 
@@ -201,11 +212,21 @@ def create_mitre_mappings(file: TextIOWrapper) -> MitreMappings:
 #
 
 
+def flatten(list_of_lists: list[list[Any]]) -> list[Any]:
+    result = []
+    for l in list_of_lists:
+        result.extend(l)
+    return result
+
+
 def create_mappings(args):
     output = args.output
     input = args.mitre_stix
+    art_index = args.atomic_indexes
 
-    open(output, "w").write(json.dumps(create_mitre_mappings(open(input)), indent=2))
+    open(output, "w").write(
+        json.dumps(create_mitre_mappings(open(input), open(art_index)), indent=2)
+    )
 
     print("Created mappings file...")
 
@@ -214,7 +235,7 @@ def layer_to_playbook(args):
     output_filename = args.output
     layer_filename = args.layer
     mappings_filename = args.mappings
-    layer_colors = args.colors
+    layer_colors = flatten(args.color)
     timeout_seconds = args.timeout_seconds
 
     mappings: MitreMappings = json.load(open(mappings_filename))
@@ -228,9 +249,19 @@ def layer_to_playbook(args):
     for technique in layer["techniques"]:
         if "color" in technique and technique["color"] in layer_colors:
             technique_mapping = mappings["techniques"][technique["techniqueID"]]
+            test_name = (
+                technique_mapping["name"]
+                if not technique_mapping["is_subtechnique"]
+                else f"{mappings["techniques"][technique_mapping["parent_technique"]]["name"]} - {technique_mapping["name"]}"
+            )
+            if technique["techniqueID"] not in mappings["art_techniques"]:
+                print(
+                    f"Technique: {test_name} does not have an associated Atomic Red Team test!"
+                )
+                continue
             output.append(
                 {
-                    "TestName": technique_mapping["name"],
+                    "TestName": test_name,
                     "InputArgs": "",
                     "Technique": technique["techniqueID"],
                     "TimeoutSeconds": timeout_seconds,
@@ -241,6 +272,7 @@ def layer_to_playbook(args):
             open(output_filename, "w"),
             fieldnames=AtomicTestPlaybookCSVRow.__annotations__.keys(),
         )
+        dict_writer.writeheader()
         dict_writer.writerows(output)
 
     print("Creating playbook file from mappings...")
@@ -263,6 +295,11 @@ def cli():
     create_mappings_cmd.add_argument(
         "--mitre-stix",
         help="The path to the MITRE ATT&CK STIX JSON file (enterprise-attack.json)",
+        required=True,
+    )
+    create_mappings_cmd.add_argument(
+        "--atomic-indexes",
+        help="The path to the Atomic Red Team indexes file, used as a list of all valid Atomic Tests (https://raw.githubusercontent.com/redcanaryco/atomic-red-team/refs/heads/master/atomics/Indexes/Indexes-CSV/index.csv)",
         required=True,
     )
     create_mappings_cmd.add_argument(
@@ -298,12 +335,12 @@ def cli():
         nargs="+",
     )
     layer_to_playbook_cmd.add_argument(
-        "--timeout-seconsds",
-        help="The amount of time in seconds between each atomic running for the Atomic Red Team Playbook.",
+        "--timeout-seconds",
+        help="The amount of time in seconds between each atomic running for the Atomic Red Team Playbook. (Default: 1)",
         required=False,
         default=1,
     )
-    create_mappings_cmd.set_defaults(func=layer_to_playbook)
+    layer_to_playbook_cmd.set_defaults(func=layer_to_playbook)
 
     args = parser.parse_args()
 
@@ -315,3 +352,5 @@ def cli():
 
 if __name__ == "__main__":
     cli()
+
+# TODO Sort order based on tactics
