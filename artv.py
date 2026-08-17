@@ -64,6 +64,7 @@ class AtomicTestPlaybookCSVRow(TypedDict):
     Technique: str
     TestName: str
     InputArgs: str
+    Tactic: str
     TimeoutSeconds: NotRequired[str]
 
 
@@ -82,7 +83,7 @@ class AtomicTestPlaybookCSVRow(TypedDict):
 class MitreMappings(TypedDict):
     tactics: dict[str, MitreMappingTactic]
     techniques: dict[str, MitreMappingTechnique]
-    tactics_order: list[str]
+    tactics_order: dict[str, int]
     art_techniques: list[str]
 
 
@@ -120,7 +121,7 @@ def create_mitre_mappings(
 
     tactics = {}
     techniques = {}
-    tactics_order = []
+    tactics_order = {}
     art_techniques = []
     stix_id_to_mitre_id = {}
 
@@ -134,13 +135,6 @@ def create_mitre_mappings(
             ref = find_mitre_attack_reference(obj)
             if ref and ref.get("external_id"):
                 stix_id_to_mitre_id[obj["id"]] = ref["external_id"]
-
-    # use x-mitre-matrix to create order of tactics
-    for obj in data:
-        if obj["type"] == "x-mitre-matrix":
-            for stix in obj["tactic_refs"]:
-                tactics_order.append(stix_id_to_mitre_id[stix])
-            break
 
     parent_of = {}
     for obj in data:
@@ -198,6 +192,13 @@ def create_mitre_mappings(
         )
         for index in art_index:
             art_techniques.append(index["Technique #"])
+            # use x-mitre-matrix to create order of tactics
+
+    for obj in data:
+        if obj["type"] == "x-mitre-matrix":
+            for index, stix in enumerate(obj["tactic_refs"]):
+                tactics_order[tactics[stix_id_to_mitre_id[stix]]["shortname"]] = index
+            break
 
     return {
         "tactics": tactics,
@@ -259,15 +260,22 @@ def layer_to_playbook(args):
                     f"Technique: {test_name} does not have an associated Atomic Red Team test!"
                 )
                 continue
+
             output.append(
                 {
                     "TestName": test_name,
                     "InputArgs": "",
                     "Technique": technique["techniqueID"],
+                    "Tactic": technique["tactic"],
                     "TimeoutSeconds": timeout_seconds,
                     "order": 0,
                 }
             )
+        output.sort(key=lambda x: mappings["tactics_order"][x["Tactic"]])
+
+        for index, item in enumerate(output):
+            item["order"] = index
+
         dict_writer = DictWriter(
             open(output_filename, "w"),
             fieldnames=AtomicTestPlaybookCSVRow.__annotations__.keys(),
@@ -352,5 +360,3 @@ def cli():
 
 if __name__ == "__main__":
     cli()
-
-# TODO Sort order based on tactics
