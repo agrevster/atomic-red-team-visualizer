@@ -1,6 +1,8 @@
 # Copyright (c) 2026 github.com/agrevster.
 # This code is licensed under MIT license (see LICENSE.txt for details)
 # pyright: basic
+# TODO: Handle multiple tactics under different techniques
+# Maybe add CLI option
 
 import argparse
 from io import TextIOWrapper
@@ -15,43 +17,44 @@ from csv import DictReader, DictWriter
 
 
 # Used to represent the versions field of a Mitre ATT&CK Layer
-class LayerVersion(TypedDict):
+class NavigatorLayerVersion(TypedDict):
     attack: NotRequired[str]
     navigator: str
     layer: NotRequired[str]
 
 
 # Used to represent a piece of meta data
-class Metadata(TypedDict):
+class NavigatorMetadata(TypedDict):
     name: str
     value: str
 
 
 # Used to represent a divider
-class Divider(TypedDict):
+class NavigatorMetadataDivider(TypedDict):
     # If true, display a horizontal separator in the Metadata tooltip or Link context menu where this object occurs in the list
     divider: bool
 
 
 # Used to represent a technique
 # Converted from: https://github.com/mitre-attack/attack-navigator/blob/master/layers/spec/v4.5/layerformat.md
-class Technique(TypedDict):
+class NavigatorTechnique(TypedDict):
     techniqueID: str
     tactic: str
     comment: str
     enabled: bool
     color: str
-    metadata: list[Metadata | Divider]
+    metadata: list[NavigatorMetadata | NavigatorMetadataDivider]
     showSubtechniques: bool
 
 
 # Used to represent a Mitre ATT&CK Layer
 # Converted from: https://github.com/mitre-attack/attack-navigator/blob/master/layers/spec/v4.5/layerformat.md
-class Layer(TypedDict):
+class NavigatorLayer(TypedDict):
     name: str
-    versions: LayerVersion
+    versions: NavigatorLayerVersion
     domain: str
-    techniques: list[Technique]
+    techniques: list[NavigatorTechnique]
+    description: NotRequired[str]
 
 
 #
@@ -60,23 +63,29 @@ class Layer(TypedDict):
 
 
 # Used to represent an Invoke-AtomicRunner CSV row
-class AtomicTestPlaybookCSVRow(TypedDict):
+class ARTTestPlaybookCSVRow(TypedDict):
     order: int
     Technique: str
     TestName: str
+    auto_generated_guid: str
+    TimeoutSeconds: int
     InputArgs: str
+    AtomicsFolder: str
+    enabled: bool
+    notes: str
     Tactic: str
-    TimeoutSeconds: NotRequired[str]
 
 
-#
-# Conversion functions
-#
+class ARTTechnique(TypedDict):
+    technique: str
+    test_name: str
+    guid: str
+    executor: str
 
 
 #
 # Mitre ATT&CK STIX Parser
-# Partially created by AI (I got lazy)
+# Partially created by AI (I got lazy sorry ancestors)
 #
 
 
@@ -85,7 +94,7 @@ class MitreMappings(TypedDict):
     tactics: dict[str, MitreMappingTactic]
     techniques: dict[str, MitreMappingTechnique]
     tactics_order: dict[str, int]
-    art_techniques: list[str]
+    art_techniques: dict[str, list[ARTTechnique]]
 
 
 class MitreMappingTechnique(TypedDict):
@@ -123,7 +132,7 @@ def create_mitre_mappings(
     tactics = {}
     techniques = {}
     tactics_order = {}
-    art_techniques = []
+    art_techniques: dict[str, list[ARTTechnique]] = {}
     stix_id_to_mitre_id = {}
 
     # id -> attack_id, so subtechniques can resolve their parent's ATT&CK id and tactics can resolve order
@@ -191,10 +200,23 @@ def create_mitre_mappings(
     art_index = DictReader(
         art_index_file.readlines(),
     )
-    for index in art_index:
-        art_techniques.append(index["Technique #"])
-        # use x-mitre-matrix to create order of tactics
 
+    # Create ART mappings
+    for index in art_index:
+        technique_number = index["Technique #"]
+        # Multiple ART techniques (guids and names) for each technique
+        if technique_number not in art_techniques:
+            art_techniques[technique_number] = []
+        art_techniques[technique_number].append(
+            {
+                "executor": index["Executor Name"],
+                "guid": index["Test GUID"],
+                "test_name": index["Test Name"],
+                "technique": technique_number,
+            }
+        )
+
+    # use x-mitre-matrix to create order of tactics
     for obj in data:
         if obj["type"] == "x-mitre-matrix":
             for index, stix in enumerate(obj["tactic_refs"]):
@@ -239,11 +261,13 @@ def layer_to_playbook(args):
     mappings_filename = args.mappings
     layer_colors = flatten(args.color)
     timeout_seconds = args.timeout_seconds
+    all_tests_for_technique = args.give_me_all_the_tests
+    should_log_missing_tests = args.ignore_non_compatible_test_logs
 
     mappings: MitreMappings = json.load(open(mappings_filename))
-    layer: Layer = json.load(open(layer_filename))
+    layer: NavigatorLayer = json.load(open(layer_filename))
 
-    output: list[AtomicTestPlaybookCSVRow] = []
+    output: list[ARTTestPlaybookCSVRow] = []
 
     if layer["domain"] != "enterprise-attack":
         raise ValueError("Only the enterprise-attack framework is supported!")
@@ -257,21 +281,36 @@ def layer_to_playbook(args):
                 else f"{mappings["techniques"][technique_mapping["parent_technique"]]["name"]} - {technique_mapping["name"]}"
             )
             if technique["techniqueID"] not in mappings["art_techniques"]:
-                print(
-                    f"Technique: {test_name} does not have an associated Atomic Red Team test!"
-                )
+                # Should we log?
+                if not should_log_missing_tests:
+                    print(
+                        f"Technique: {test_name} does not have an associated Atomic Red Team test!"
+                    )
                 continue
 
-            output.append(
-                {
-                    "TestName": test_name,
-                    "InputArgs": "",
-                    "Technique": technique["techniqueID"],
-                    "Tactic": technique["tactic"],
-                    "TimeoutSeconds": timeout_seconds,
-                    "order": 0,
-                }
-            )
+            # Handle ART technique options
+            art_tests_for_technique = mappings["art_techniques"][technique["techniqueID"]]
+
+            for art_test in art_tests_for_technique:
+                art_test_name = f"{art_test["test_name"]}: {test_name}"
+                if not all_tests_for_technique:
+                    if input(f"Would you like to include test: {art_test_name} ({art_test["executor"]}) in your playbook? (y/n)") == "n":
+                        continue
+                print(f"+ {art_test_name}")
+                output.append(
+                    {
+                        "TestName": art_test_name,
+                        "InputArgs": "",
+                        "Technique": technique["techniqueID"],
+                        "TimeoutSeconds": timeout_seconds,
+                        "order": 0,
+                        "enabled": True,
+                        "AtomicsFolder": "Public",
+                        "notes": "Generated by artv.py", #TODO: Add art link to notes
+                        "auto_generated_guid": art_test["guid"],
+                        "Tactic": technique["tactic"]
+                    }
+                )
     output.sort(key=lambda x: mappings["tactics_order"][x["Tactic"]])
 
     for index, item in enumerate(output):
@@ -279,7 +318,7 @@ def layer_to_playbook(args):
 
     dict_writer = DictWriter(
         open(output_filename, "w"),
-        fieldnames=AtomicTestPlaybookCSVRow.__annotations__.keys(),
+        fieldnames=ARTTestPlaybookCSVRow.__annotations__.keys(),
     )
     dict_writer.writeheader()
     dict_writer.writerows(output)
@@ -306,19 +345,16 @@ def cli():
         "--mitre-stix",
         help="The path to the MITRE ATT&CK STIX JSON file (enterprise-attack.json)",
         required=True,
-        type=Path
+        type=Path,
     )
     create_mappings_cmd.add_argument(
         "--atomic-indexes",
         help="The path to the Atomic Red Team indexes file, used as a list of all valid Atomic Tests (https://raw.githubusercontent.com/redcanaryco/atomic-red-team/refs/heads/master/atomics/Indexes/Indexes-CSV/index.csv)",
         required=True,
-        type=Path
+        type=Path,
     )
     create_mappings_cmd.add_argument(
-        "--output",
-        help="The path of the output JSON file",
-        required=True,
-        type=Path
+        "--output", help="The path of the output JSON file", required=True, type=Path
     )
     create_mappings_cmd.set_defaults(func=create_mappings)
 
@@ -328,20 +364,22 @@ def cli():
     )
 
     layer_to_playbook_cmd.add_argument(
-        "--output", help="The output Atomic Red Team Playbook CSV path", required=True,
-        type=Path
+        "--output",
+        help="The output Atomic Red Team Playbook CSV path",
+        required=True,
+        type=Path,
     )
     layer_to_playbook_cmd.add_argument(
         "--mappings",
         help="The path to the MITRE ATT&CK mappings generated by the create-mappings subcommand",
         required=True,
-        type=Path
+        type=Path,
     )
     layer_to_playbook_cmd.add_argument(
         "--layer",
         help="The path to the inputted MITRE ATT&CK Navigator layer file.",
         required=True,
-        type=Path
+        type=Path,
     )
     layer_to_playbook_cmd.add_argument(
         "--color",
@@ -355,6 +393,19 @@ def cli():
         default=1,
         type=int,
     )
+
+    layer_to_playbook_cmd.add_argument(
+        "--ignore-non-compatible-test-logs",
+        help="Ignores errors logged for techniques that do not have valid atomics.",
+        action="store_true",
+    )
+
+    layer_to_playbook_cmd.add_argument(
+        "--give-me-all-the-tests",
+        help="Uses all available tests for a given technique, and does not prompt the user to choose. (Warning lots of tests!)",
+        action="store_true",
+    )
+
     layer_to_playbook_cmd.set_defaults(func=layer_to_playbook)
 
     args = parser.parse_args()
