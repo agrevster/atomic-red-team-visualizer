@@ -1,2 +1,4 @@
 *.json
 *.csv
+./test_files/
+__pycache__/
