@@ -431,5 +431,86 @@ def cli():
         parser.print_help()
 
 
+#
+# TESTS
+# basic tests to make sure I really don't break it this time
+#
+
+import unittest
+import unittest.mock
+import urllib.request
+import os
+import shutil
+import contextlib
+import io
+
+
+class Tests(unittest.TestCase):
+    TEST_DIR = "test_files"
+    WINDOWS_ART_INDEX = "https://raw.githubusercontent.com/redcanaryco/atomic-red-team/refs/heads/master/atomics/Indexes/Indexes-CSV/windows-index.csv"
+    STIX = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/refs/heads/master/enterprise-attack/enterprise-attack.json"
+
+    @staticmethod
+    def download_file(url, filename):
+        with urllib.request.urlopen(url) as response, open(filename, "wb") as out_file:
+            # So we don't use too much memory downloading files
+            while chunk := response.read(8192):
+                out_file.write(chunk)
+
+    @staticmethod
+    @contextlib.contextmanager
+    def mock_inputs(inputs: list[str]):
+        with unittest.mock.patch("builtins.input", side_effect=inputs) as mock_input:
+            yield mock_input
+
+    @staticmethod
+    def mock_cli_args(args: list[str]):
+        out, err = io.StringIO(), io.StringIO()
+        with unittest.mock.patch.object(
+            sys, "argv", ["artv.py", *args]
+        ), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            cli()
+        return out.getvalue(), err.getvalue()
+
+    @classmethod
+    def setUpClass(cls):
+        if not os.path.exists(cls.TEST_DIR):
+            os.mkdir(cls.TEST_DIR)
+        Tests.download_file(cls.WINDOWS_ART_INDEX, os.path.join(cls.TEST_DIR,"windows_art_index.csv"))
+        Tests.download_file(cls.STIX, os.path.join(cls.TEST_DIR,"mitre_index.json"))
+
+    @classmethod
+    def tearDownClass(cls):
+        if os.path.exists(cls.TEST_DIR):
+            shutil.rmtree(cls.TEST_DIR)
+
+    @unittest.expectedFailure
+    def test_no_args_returns_help(self):
+        Tests.mock_cli_args([])
+
+    def test_create_mappings(self):
+        out, _ = Tests.mock_cli_args(
+            [
+                "create-mappings",
+                "--mitre-stix",
+                os.path.join(self.TEST_DIR, "mitre_index.json"),
+                "--supported-platform",
+                "windows",
+                "--output",
+                os.path.join(self.TEST_DIR, "mappings.json"),
+                "--atomic-indexes",
+                os.path.join(self.TEST_DIR, "windows_art_index.csv"),
+            ]
+        )
+        self.assertIn("Created mappings file...", out)
+        self.assertTrue(os.path.exists(os.path.join(self.TEST_DIR, "mappings.json")))
+        mappings_file = open(os.path.join(self.TEST_DIR, "mappings.json"))
+        mappings_json = json.load(mappings_file)
+        for field in MitreMappings.__annotations__.keys():
+            self.assertIn(field, mappings_json)
+            self.assertTrue(len(mappings_json[field]) > 0)
+        mappings_file.close()
+
+
 if __name__ == "__main__":
     cli()
