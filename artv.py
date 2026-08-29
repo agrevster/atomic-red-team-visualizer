@@ -3,11 +3,10 @@
 # pyright: basic
 
 import argparse
-from enum import Enum
 from io import TextIOWrapper
 from pathlib import Path
 import sys
-from typing import Any, Optional, TypedDict, NotRequired, override
+from typing import Optional, TypedDict, NotRequired
 import json
 from csv import DictReader, DictWriter
 
@@ -404,8 +403,8 @@ def cli():
 
     layer_to_playbook_cmd.add_argument(
         "--timeout-seconds",
-        help="Seconds to wait between each atomic test execution.",
-        default=1,
+        help="Seconds to wait between before the test times out.",
+        default=30,
         type=int,
     )
 
@@ -450,6 +449,278 @@ class Tests(unittest.TestCase):
     WINDOWS_ART_INDEX = "https://raw.githubusercontent.com/redcanaryco/atomic-red-team/refs/heads/master/atomics/Indexes/Indexes-CSV/windows-index.csv"
     STIX = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/refs/heads/master/enterprise-attack/enterprise-attack.json"
 
+    BASIC_PLAYBOOk = """
+{
+	"name": "layer",
+	"versions": {
+		"attack": "19",
+		"navigator": "5.3.2",
+		"layer": "4.5"
+	},
+	"domain": "enterprise-attack",
+	"description": "",
+	"filters": {
+		"platforms": [
+			"Windows",
+			"IaaS",
+			"Linux",
+			"macOS",
+			"SaaS",
+			"ESXi",
+			"Network Devices",
+			"PRE",
+			"Containers",
+			"Office Suite",
+			"Identity Provider"
+		]
+	},
+	"sorting": 0,
+	"layout": {
+		"layout": "side",
+		"aggregateFunction": "average",
+		"showID": false,
+		"showName": true,
+		"showAggregateScores": false,
+		"countUnscored": false,
+		"expandedSubtechniques": "none"
+	},
+	"hideDisabled": false,
+	"techniques": [
+		{
+			"techniqueID": "T1136",
+			"tactic": "persistence",
+			"color": "",
+			"comment": "",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": true
+		},
+		{
+			"techniqueID": "T1136.001",
+			"tactic": "persistence",
+			"color": "#e60d0d",
+			"comment": "",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		}
+	],
+	"gradient": {
+		"colors": [
+			"#ff6666ff",
+			"#ffe766ff",
+			"#8ec843ff"
+		],
+		"minValue": 0,
+		"maxValue": 100
+	},
+	"legendItems": [],
+	"metadata": [],
+	"links": [],
+	"showTacticRowBackground": false,
+	"tacticRowBackground": "#dddddd",
+	"selectTechniquesAcrossTactics": true,
+	"selectSubtechniquesWithParent": false,
+	"selectVisibleTechniques": false
+}
+    """
+    MULTICOLOR_PLAYBOOK = """
+{
+	"name": "layer",
+	"versions": {
+		"attack": "19",
+		"navigator": "5.3.2",
+		"layer": "4.5"
+	},
+	"domain": "enterprise-attack",
+	"description": "",
+	"filters": {
+		"platforms": [
+			"Windows",
+			"IaaS",
+			"Linux",
+			"macOS",
+			"SaaS",
+			"ESXi",
+			"Network Devices",
+			"PRE",
+			"Containers",
+			"Office Suite",
+			"Identity Provider"
+		]
+	},
+	"sorting": 0,
+	"layout": {
+		"layout": "side",
+		"aggregateFunction": "average",
+		"showID": false,
+		"showName": true,
+		"showAggregateScores": false,
+		"countUnscored": false,
+		"expandedSubtechniques": "none"
+	},
+	"hideDisabled": true,
+	"techniques": [
+		{
+			"techniqueID": "T1059",
+			"tactic": "execution",
+			"color": "",
+			"comment": "",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": true
+		},
+		{
+			"techniqueID": "T1059.007",
+			"tactic": "execution",
+			"color": "#31a354",
+			"comment": "",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		},
+		{
+			"techniqueID": "T1136",
+			"tactic": "persistence",
+			"color": "",
+			"comment": "",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": true
+		},
+		{
+			"techniqueID": "T1136.001",
+			"tactic": "persistence",
+			"color": "#e60d0d",
+			"comment": "",
+			"enabled": true,
+			"metadata": [],
+			"links": [],
+			"showSubtechniques": false
+		}
+	],
+	"gradient": {
+		"colors": [
+			"#ff6666ff",
+			"#ffe766ff",
+			"#8ec843ff"
+		],
+		"minValue": 0,
+		"maxValue": 100
+	},
+	"legendItems": [],
+	"metadata": [],
+	"links": [],
+	"showTacticRowBackground": false,
+	"tacticRowBackground": "#dddddd",
+	"selectTechniquesAcrossTactics": true,
+	"selectSubtechniquesWithParent": false,
+	"selectVisibleTechniques": false
+}
+    """
+    MULTI_TACTIC_TECHNIQUE_PLAYBOOK = """
+    {
+        "name": "layer",
+        "versions": {
+            "attack": "19",
+            "navigator": "5.3.2",
+            "layer": "4.5"
+        },
+        "domain": "enterprise-attack",
+        "description": "",
+        "filters": {
+            "platforms": [
+                "Windows",
+                "IaaS",
+                "Linux",
+                "macOS",
+                "SaaS",
+                "ESXi",
+                "Network Devices",
+                "PRE",
+                "Containers",
+                "Office Suite",
+                "Identity Provider"
+            ]
+        },
+        "sorting": 0,
+        "layout": {
+            "layout": "side",
+            "aggregateFunction": "average",
+            "showID": false,
+            "showName": true,
+            "showAggregateScores": false,
+            "countUnscored": false,
+            "expandedSubtechniques": "none"
+        },
+        "hideDisabled": false,
+        "techniques": [
+            {
+                "techniqueID": "T1543",
+                "tactic": "persistence",
+                "color": "",
+                "comment": "",
+                "enabled": true,
+                "metadata": [],
+                "links": [],
+                "showSubtechniques": true
+            },
+            {
+                "techniqueID": "T1543",
+                "tactic": "privilege-escalation",
+                "color": "",
+                "comment": "",
+                "enabled": true,
+                "metadata": [],
+                "links": [],
+                "showSubtechniques": true
+            },
+            {
+                "techniqueID": "T1543.003",
+                "tactic": "persistence",
+                "color": "#e60d0d",
+                "comment": "",
+                "enabled": true,
+                "metadata": [],
+                "links": [],
+                "showSubtechniques": false
+            },
+            {
+                "techniqueID": "T1543.003",
+                "tactic": "privilege-escalation",
+                "color": "#e60d0d",
+                "comment": "",
+                "enabled": true,
+                "metadata": [],
+                "links": [],
+                "showSubtechniques": false
+            }
+        ],
+        "gradient": {
+            "colors": [
+                "#ff6666ff",
+                "#ffe766ff",
+                "#8ec843ff"
+            ],
+            "minValue": 0,
+            "maxValue": 100
+        },
+        "legendItems": [],
+        "metadata": [],
+        "links": [],
+        "showTacticRowBackground": false,
+        "tacticRowBackground": "#dddddd",
+        "selectTechniquesAcrossTactics": true,
+        "selectSubtechniquesWithParent": false,
+        "selectVisibleTechniques": false
+    }
+    """
+
     @staticmethod
     def download_file(url, filename):
         with urllib.request.urlopen(url) as response, open(filename, "wb") as out_file:
@@ -474,15 +745,19 @@ class Tests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.exists(cls.TEST_DIR):
-            os.mkdir(cls.TEST_DIR)
-        Tests.download_file(cls.WINDOWS_ART_INDEX, os.path.join(cls.TEST_DIR,"windows_art_index.csv"))
-        Tests.download_file(cls.STIX, os.path.join(cls.TEST_DIR,"mitre_index.json"))
+        # TODO: Move layers
+        pass
+        # if not os.path.exists(cls.TEST_DIR):
+        #     os.mkdir(cls.TEST_DIR)
+        # Tests.download_file(cls.WINDOWS_ART_INDEX, os.path.join(cls.TEST_DIR,"windows_art_index.csv"))
+        # Tests.download_file(cls.STIX, os.path.join(cls.TEST_DIR,"mitre_index.json"))
+        #
 
     @classmethod
     def tearDownClass(cls):
-        if os.path.exists(cls.TEST_DIR):
-            shutil.rmtree(cls.TEST_DIR)
+        pass
+        # if os.path.exists(cls.TEST_DIR):
+        #     shutil.rmtree(cls.TEST_DIR)
 
     @unittest.expectedFailure
     def test_no_args_returns_help(self):
@@ -510,6 +785,176 @@ class Tests(unittest.TestCase):
             self.assertIn(field, mappings_json)
             self.assertTrue(len(mappings_json[field]) > 0)
         mappings_file.close()
+
+    def test_layer_to_playbook_basic(self):
+        args = ["n" for _ in range(10)]
+        args.insert(0, "y")
+
+        with Tests.mock_inputs(args):
+            out, _ = Tests.mock_cli_args(
+                [
+                    "layer-to-playbook",
+                    "--mappings",
+                    os.path.join(self.TEST_DIR, "mappings.json"),
+                    "--layer",
+                    os.path.join(self.TEST_DIR, "layer_basic.json"),
+                    "--color",
+                    "#e60d0d",
+                    "--output",
+                    os.path.join(self.TEST_DIR, "mappings_basic.csv"),
+                ]
+            )
+            self.assertIn("Creating playbook file from mappings...", out)
+            self.assertTrue(
+                os.path.exists(os.path.join(self.TEST_DIR, "mappings_basic.csv"))
+            )
+            with open(os.path.join(self.TEST_DIR, "mappings_basic.csv")) as file:
+                mappings_reader = DictReader(
+                    file.readlines(),
+                )
+
+                for mapping in mappings_reader:
+                    self.assertEqual(mapping["order"], "0")
+                    self.assertEqual(mapping["enabled"], "True")
+                    self.assertEqual(mapping["Technique"], "T1136.001")
+                    self.assertEqual(mapping["TimeoutSeconds"], "30")
+                    self.assertEqual(mapping["supported_platforms"], "windows")
+                    self.assertEqual(mapping["Tactic"], "persistence")
+
+    def test_layer_to_playbook_none_with_color(self):
+        out, _ = Tests.mock_cli_args(
+            [
+                "layer-to-playbook",
+                "--mappings",
+                os.path.join(self.TEST_DIR, "mappings.json"),
+                "--layer",
+                os.path.join(self.TEST_DIR, "layer_basic.json"),
+                "--color",
+                "#FFFFFF",
+                "--output",
+                os.path.join(self.TEST_DIR, "playbook_none.csv"),
+            ]
+        )
+        self.assertIn("Creating playbook file from mappings...", out)
+        self.assertTrue(
+            os.path.exists(os.path.join(self.TEST_DIR, "playbook_none.csv"))
+        )
+        with open(os.path.join(self.TEST_DIR, "playbook_none.csv")) as file:
+            lines = file.readlines()
+            self.assertEqual(len(lines), 1)
+
+    def test_layer_to_playbook_multi_color(self):
+        args = ["y" for _ in range(10)]
+
+        with Tests.mock_inputs(args):
+            out, _ = Tests.mock_cli_args(
+                [
+                    "layer-to-playbook",
+                    "--mappings",
+                    os.path.join(self.TEST_DIR, "mappings.json"),
+                    "--layer",
+                    os.path.join(self.TEST_DIR, "layer_multicolor.json"),
+                    "--color",
+                    "#e60d0d",
+                    "--color",
+                    "#31a354",
+                    "--output",
+                    os.path.join(self.TEST_DIR, "playbook_multicolor.csv"),
+                ]
+            )
+            self.assertIn("Creating playbook file from mappings...", out)
+            self.assertTrue(
+                os.path.exists(os.path.join(self.TEST_DIR, "playbook_multicolor.csv"))
+            )
+            with open(os.path.join(self.TEST_DIR, "playbook_multicolor.csv")) as file:
+                playbook_reader = DictReader(
+                    file.readlines(),
+                )
+                valid_techniques = ["T1059.007", "T1136.001"]
+                found_159 = False
+                found_136 = False
+
+                for i, playbook_line in enumerate(playbook_reader):
+                    technique = playbook_line["Technique"]
+                    self.assertEqual(playbook_line["order"], str(i))
+                    self.assertEqual(playbook_line["enabled"], "True")
+                    self.assertIn(technique, valid_techniques)
+                    self.assertEqual(playbook_line["supported_platforms"], "windows")
+                    if technique == "T1059.007":
+                        found_159 = True
+                    elif technique == "T1136.001":
+                        found_136 = True
+
+                self.assertTrue(found_136 and found_159)
+
+    def test_layer_to_playbook_all_the_tests(self):
+        out, _ = Tests.mock_cli_args(
+            [
+                "layer-to-playbook",
+                "--mappings",
+                os.path.join(self.TEST_DIR, "mappings.json"),
+                "--layer",
+                os.path.join(self.TEST_DIR, "layer_basic.json"),
+                "--color",
+                "#e60d0d",
+                "--give-me-all-the-tests",
+                "--output",
+                os.path.join(self.TEST_DIR, "playbook_all.csv"),
+            ]
+        )
+        self.assertIn("Creating playbook file from mappings...", out)
+        self.assertTrue(os.path.exists(os.path.join(self.TEST_DIR, "playbook_all.csv")))
+        with open(os.path.join(self.TEST_DIR, "playbook_all.csv")) as file:
+            self.assertTrue(len(file.readlines()) > 3)
+
+    def test_layer_to_playbook_with_tactics_in_two_techniques(self):
+        args = ["y" for _ in range(50)]
+
+        with Tests.mock_inputs(args):
+            out, _ = Tests.mock_cli_args(
+                [
+                    "layer-to-playbook",
+                    "--mappings",
+                    os.path.join(self.TEST_DIR, "mappings.json"),
+                    "--layer",
+                    os.path.join(self.TEST_DIR, "layer_multi_tactic_techniques.json"),
+                    "--color",
+                    "#e60d0d",
+                    "--output",
+                    os.path.join(self.TEST_DIR, "playbook_multi_tactic_techniques.csv"),
+                ]
+            )
+            self.assertIn("Creating playbook file from mappings...", out)
+            self.assertTrue(
+                os.path.exists(
+                    os.path.join(self.TEST_DIR, "playbook_multi_tactic_techniques.csv")
+                )
+            )
+            with open(
+                os.path.join(self.TEST_DIR, "playbook_multi_tactic_techniques.csv")
+            ) as file:
+                lines = file.readlines()
+                self.assertTrue(len(lines) > 4)  # Assert there is some data
+
+                test_guids: set[str] = set()
+
+                playbook_reader = DictReader(
+                    lines,
+                )
+
+                for i, playbook in enumerate(playbook_reader):
+                    technique = playbook["Technique"]
+                    self.assertEqual(playbook["order"], str(i))
+                    self.assertEqual(playbook["enabled"], "True")
+                    self.assertEqual(technique, "T1543.003")
+                    self.assertEqual(playbook["supported_platforms"], "windows")
+                    # Ensure we don't have duplicate tests
+                    self.assertNotIn(
+                        playbook["auto_generated_guid"],
+                        test_guids,
+                        "We should not have duplicate atomics for when a technique appears in multiple tactics",
+                    )
+                    test_guids.add(playbook["auto_generated_guid"])
 
 
 if __name__ == "__main__":
