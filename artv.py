@@ -458,7 +458,7 @@ class Tests(unittest.TestCase):
     WINDOWS_ART_INDEX = "https://raw.githubusercontent.com/redcanaryco/atomic-red-team/refs/heads/master/atomics/Indexes/Indexes-CSV/windows-index.csv"
     STIX = "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/refs/heads/master/enterprise-attack/enterprise-attack.json"
 
-    BASIC_PLAYBOOk = """
+    BASIC_LAYER = """
 {
 	"name": "layer",
 	"versions": {
@@ -535,7 +535,7 @@ class Tests(unittest.TestCase):
 	"selectVisibleTechniques": false
 }
     """
-    MULTICOLOR_PLAYBOOK = """
+    MULTICOLOR_LAYER = """
 {
 	"name": "layer",
 	"versions": {
@@ -632,7 +632,7 @@ class Tests(unittest.TestCase):
 	"selectVisibleTechniques": false
 }
     """
-    MULTI_TACTIC_TECHNIQUE_PLAYBOOK = """
+    MULTI_TACTIC_TECHNIQUE_LAYER = """
     {
         "name": "layer",
         "versions": {
@@ -752,21 +752,30 @@ class Tests(unittest.TestCase):
             cli()
         return out.getvalue(), err.getvalue()
 
-    @classmethod
-    def setUpClass(cls):
-        # TODO: Move layers
-        pass
-        # if not os.path.exists(cls.TEST_DIR):
-        #     os.mkdir(cls.TEST_DIR)
-        # Tests.download_file(cls.WINDOWS_ART_INDEX, os.path.join(cls.TEST_DIR,"windows_art_index.csv"))
-        # Tests.download_file(cls.STIX, os.path.join(cls.TEST_DIR,"mitre_index.json"))
-        #
+    @staticmethod
+    def write_file_to_test_dir(filename: str, content: str):
+        with open(os.path.join(Tests.TEST_DIR,filename), "w") as file:
+            file.write(content)
 
     @classmethod
-    def tearDownClass(cls):
-        pass
-        # if os.path.exists(cls.TEST_DIR):
-        #     shutil.rmtree(cls.TEST_DIR)
+    def setUpClass(cls):
+        test_prereq_exists = lambda path: os.path.exists(os.path.join(cls.TEST_DIR,path))
+        if not test_prereq_exists("."):
+            os.mkdir(cls.TEST_DIR)
+        if not test_prereq_exists("windows_art_index.csv"):
+            Tests.download_file(cls.WINDOWS_ART_INDEX, os.path.join(cls.TEST_DIR,"windows_art_index.csv"))
+        if not test_prereq_exists("mitre_index.json"):
+            Tests.download_file(cls.STIX, os.path.join(cls.TEST_DIR,"mitre_index.json"))
+
+        if not test_prereq_exists("layer_basic.json"):
+            Tests.write_file_to_test_dir("layer_basic.json",cls.BASIC_LAYER)
+
+        if not test_prereq_exists("layer_multi_tactic_techniques.json"):
+            Tests.write_file_to_test_dir("layer_multi_tactic_techniques.json",cls.MULTI_TACTIC_TECHNIQUE_LAYER)
+
+        if not test_prereq_exists("layer_multicolor.json"):
+            Tests.write_file_to_test_dir("layer_multicolor.json",cls.MULTICOLOR_LAYER)
+
 
     @unittest.expectedFailure
     def test_no_args_returns_help(self):
